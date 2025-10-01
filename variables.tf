@@ -4,6 +4,12 @@ variable "rubrik_hosts_cidrs" {
   type        = list(string)
 }
 
+variable "rubrik_node_asg_prefix_list_name" {
+  description = "name of the rubrik ASG prefix list"
+  type        = string
+
+}
+
 variable "aws_instance_imdsv2" {
   description = "Enable support for IMDSv2 instances. Only supported with CCES v8.1.3 or CCES v9.0 and higher."
   type        = bool

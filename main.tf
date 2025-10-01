@@ -1,8 +1,10 @@
 #############################
 # Dynamic Variable Creation #
 #############################
+
+
 locals {
-  cluster_node_names = formatlist("${var.cluster_name}-%02s", range(1, var.number_of_nodes + 1))
+  cluster_node_names = formatlist("${var.cluster_name}n%s", range(1, var.number_of_nodes + 1))
   ami_id             = var.aws_image_id == "" || var.aws_image_id == "latest" ? data.aws_ami_ids.rubrik_cloud_cluster.ids[0] : var.aws_image_id
   sg_ids             = var.aws_cloud_cluster_nodes_sg_ids == "" ? [module.rubrik_nodes_sg.security_group_id] : concat(var.aws_cloud_cluster_nodes_sg_ids, [module.rubrik_nodes_sg.security_group_id])
   ebs_throughput     = (var.cluster_disk_type == "gp3" ? 250 : null)
@@ -111,6 +113,7 @@ module "aws_key_pair" {
   tags = var.aws_tags
 }
 
+
 ######################################################################
 # Create, then configure, the Security Groups for the Rubrik Cluster #
 ######################################################################
@@ -125,7 +128,7 @@ module "rubrik_nodes_sg" {
 }
 
 resource "aws_ec2_managed_prefix_list" "rubrik_hosts_prefix_list" {
-  name           = "${var.cluster_name}-hosts-prefix-list"
+  name           = var.rubrik_node_asg_prefix_list_name
   address_family = "IPv4"
   max_entries    = length(var.rubrik_hosts_cidrs)
 
@@ -137,7 +140,10 @@ resource "aws_ec2_managed_prefix_list" "rubrik_hosts_prefix_list" {
     }
   }
 
-  tags = var.aws_tags
+  tags = merge(
+    { Name = var.rubrik_node_asg_prefix_list_name },
+    var.aws_tags
+  )
 }
 
 module "rubrik_nodes_sg_rules" {
@@ -228,10 +234,10 @@ module "s3_vpc_endpoint" {
 ###########################
 
 resource "aws_s3_bucket" "cces-s3-bucket" {
-  bucket              = var.s3_bucket_name == "" ? "${var.cluster_name}.bucket-do-not-delete" : var.s3_bucket_name
+  bucket              = var.s3_bucket_name == "" ? "${var.cluster_name}s3" : var.s3_bucket_name
   force_destroy       = var.s3_bucket_force_destroy
   object_lock_enabled = local.enable_immutability
-  tags                = merge({ "name" : (var.s3_bucket_name == "" ? "${var.cluster_name}.bucket-do-not-delete" : var.s3_bucket_name) }, var.aws_tags)
+  tags                = merge({ "name" : (var.s3_bucket_name == "" ? "${var.cluster_name}s3" : var.s3_bucket_name) }, var.aws_tags)
 }
 
 resource "aws_s3_bucket_versioning" "cces-s3-bucket-versioning" {
@@ -253,7 +259,7 @@ resource "aws_s3_bucket_public_access_block" "cces-s3-bucket-public-access" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "cces-s3-bucket-encryption" {
-  bucket = var.s3_bucket_name == "" ? "${var.cluster_name}.bucket-do-not-delete" : var.s3_bucket_name
+  bucket = var.s3_bucket_name == "" ? "${var.cluster_name}s3" : var.s3_bucket_name
 
   rule {
     apply_server_side_encryption_by_default {
@@ -297,7 +303,7 @@ resource "polaris_cdm_bootstrap_cces_aws" "bootstrap_cces_aws" {
   dns_name_servers        = var.dns_name_servers
   ntp_server1_name        = var.ntp_server1_name
   ntp_server2_name        = var.ntp_server2_name
-  bucket_name             = var.s3_bucket_name == "" ? "${var.cluster_name}.bucket-do-not-delete" : var.s3_bucket_name
+  bucket_name             = var.s3_bucket_name == "" ? "${var.cluster_name}s3" : var.s3_bucket_name
   enable_immutability     = local.enable_immutability
   timeout                 = var.timeout
   depends_on              = [time_sleep.wait_for_nodes_to_boot]
